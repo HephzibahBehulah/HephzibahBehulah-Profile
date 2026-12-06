@@ -48,7 +48,7 @@ def make_svg(dark=False, mobile=False):
     p = palette
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-labelledby="title description">',
            '<title id="title">Hephzibah Behulah — ASCII portrait</title>',
-           '<desc id="description">A head-and-shoulders character portrait made from the original profile photograph. Electronics, automation, software, data and security. No live statistics.</desc>',
+           '<desc id="description">A head-and-shoulders character portrait made from the original profile photograph. Electronics, automation, software, data and security.</desc>',
            f'<rect width="{width}" height="{height}" rx="24" fill="{p["bg"]}"/>',
            f'<rect x="12" y="12" width="{width-24}" height="{height-24}" rx="20" fill="{p["panel"]}" stroke="{p["border"]}"/>']
     def text(x, y, value, size=20, color="ink", weight=400, mono=False):
@@ -76,7 +76,7 @@ def make_svg(dark=False, mobile=False):
         text(600, 526, "OBSERVE → BUILD → TEST", 21, "gold", 650, True)
         text(600, 567, "Projects, experiments and continuing learning.", 19, "muted")
         text(600, 610, "Explore the public tools in the links below.", 19, "ink")
-        text(32, 688, "ORIGINAL PORTRAIT / CHARACTER STUDY", 13, "muted", mono=True)
+        text(32, 688, "hephzibahbehulah.com", 13, "muted", mono=True)
     svg.append('</svg>')
     return "\n".join(svg) + "\n"
 

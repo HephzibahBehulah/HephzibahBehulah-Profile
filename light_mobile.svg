@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="720" viewBox="0 0 600 720" role="img" aria-labelledby="title description">
 <title id="title">Hephzibah Behulah — ASCII portrait</title>
-<desc id="description">A head-and-shoulders character portrait made from the original profile photograph. Electronics, automation, software, data and security. No live statistics.</desc>
+<desc id="description">A head-and-shoulders character portrait made from the original profile photograph. Electronics, automation, software, data and security.</desc>
 <rect width="600" height="720" rx="24" fill="#f4f8fa"/>
 <rect x="12" y="12" width="576" height="696" rx="20" fill="#ffffff" stroke="#b9ccd4"/>
 <text x="32" y="63" font-family="ui-monospace,Consolas,monospace" font-size="28" font-weight="800" fill="#795511">HB</text>
