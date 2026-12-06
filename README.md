@@ -10,11 +10,11 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="./dark_mobile.svg">
-    <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="./light_mobile.svg">
-    <source media="(prefers-color-scheme: dark)" srcset="./dark_mode.svg">
-    <source media="(prefers-color-scheme: light)" srcset="./light_mode.svg">
-    <img src="./light_mode.svg" width="1200" alt="Hephzibah Behulah: an ASCII portrait made from my original photograph, alongside electronics, automation, software and systems.">
+    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="./dark_mobile.svg?v=2">
+    <source media="(max-width: 640px) and (prefers-color-scheme: light)" srcset="./light_mobile.svg?v=2">
+    <source media="(prefers-color-scheme: dark)" srcset="./dark_mode.svg?v=2">
+    <source media="(prefers-color-scheme: light)" srcset="./light_mode.svg?v=2">
+    <img src="./light_mode.svg?v=2" width="1200" alt="Hephzibah Behulah: an ASCII portrait made from my original photograph, alongside electronics, automation, software and systems.">
   </picture>
 </p>
 
