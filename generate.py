@@ -1,353 +1,92 @@
-import json
-import os
-import urllib.request
-from pathlib import Path
-from html import escape
+"""Deterministic GitHub profile artwork from the owner's unchanged photograph.
 
+No network, account statistics, credentials, external fonts or generated headshots.
+Character-cell geometry compensates for the width/height of a monospace glyph.
+"""
+from html import escape
+from pathlib import Path
 from PIL import Image, ImageOps
 
-
-USERNAME = "Hephzibahbehulah"
-
-PHOTO = Path("profile.jpg")
-DARK_SVG = Path("dark_mode.svg")
-LIGHT_SVG = Path("light_mode.svg")
-
+ROOT = Path(__file__).resolve().parent
+PHOTO = ROOT / "profile.jpg"
 ASCII_CHARS = "@%#*+=-:. "
-ASCII_WIDTH = 54
-ASCII_HEIGHT = 54
-
-CARD_WIDTH = 1200
-CARD_HEIGHT = 650
-
-
-def github_api(url):
-    token = os.environ.get("GITHUB_TOKEN", "")
-
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "Hephzibahbehulah-GitHub-Profile",
-    }
-
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    request = urllib.request.Request(url, headers=headers)
-
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
+ASCII_WIDTH = 84
+CELL_WIDTH = 5.4
+CELL_HEIGHT = 10.2
+ASCII_HEIGHT = round(ASCII_WIDTH * CELL_WIDTH / CELL_HEIGHT)
+PHOTO_SHA256 = "2eb0bc361e8441c153f30c753e14a9d5b3bf0c2ea5fb0d190367c7e9508f0a70"
 
 
-def get_github_stats():
-    user = github_api(
-        f"https://api.github.com/users/{USERNAME}"
-    )
-
-    repositories = []
-    page = 1
-
-    while True:
-        data = github_api(
-            f"https://api.github.com/users/{USERNAME}/repos"
-            f"?per_page=100&page={page}&type=owner"
-        )
-
-        repositories.extend(data)
-
-        if len(data) < 100:
-            break
-
-        page += 1
-
-    total_stars = sum(
-        repository.get("stargazers_count", 0)
-        for repository in repositories
-    )
-
-    total_forks = sum(
-        repository.get("forks_count", 0)
-        for repository in repositories
-    )
-
-    languages = {}
-
-    for repository in repositories:
-        language = repository.get("language")
-
-        if language:
-            languages[language] = languages.get(language, 0) + 1
-
-    top_languages = sorted(
-        languages.items(),
-        key=lambda item: item[1],
-        reverse=True,
-    )[:4]
-
-    language_text = " • ".join(
-        language for language, _ in top_languages
-    )
-
-    if not language_text:
-        language_text = "Python"
-
-    return {
-        "repos": user.get("public_repos", 0),
-        "followers": user.get("followers", 0),
-        "following": user.get("following", 0),
-        "stars": total_stars,
-        "forks": total_forks,
-        "languages": language_text,
-    }
-
-
-def image_to_ascii():
-    if not PHOTO.exists():
-        return [
-            "PROFILE IMAGE NOT FOUND",
-            "",
-            "Add your photo as:",
-            "profile.jpg",
-        ]
-
-    image = Image.open(PHOTO).convert("L")
-
-    image = ImageOps.fit(
-        image,
-        (ASCII_WIDTH, ASCII_HEIGHT),
-        method=Image.Resampling.LANCZOS,
-    )
-
-    pixels = list(image.getdata())
+def image_to_ascii(dark=False):
+    """Keep the source crop square; compress samples, not the displayed face."""
+    with Image.open(PHOTO) as source:
+        image = ImageOps.exif_transpose(source).convert("L")
+        width, height = image.size
+        # Head and shoulders from the existing portrait; the original is never saved/modified.
+        side = min(width, height) * 0.74
+        left = (width - side) / 2
+        top = height * 0.015
+        image = image.crop((left, top, left + side, top + side))
+        image = ImageOps.autocontrast(image, cutoff=1)
+        image = image.resize((ASCII_WIDTH, ASCII_HEIGHT), Image.Resampling.LANCZOS)
+        pixels = list(image.get_flattened_data())
     rows = []
-
-    for y in range(image.height):
-        row = []
-
-        for x in range(image.width):
-            brightness = pixels[y * image.width + x]
-
-            index = int(
-                (255 - brightness)
-                / 255
-                * (len(ASCII_CHARS) - 1)
-            )
-
-            row.append(ASCII_CHARS[index])
-
-        rows.append("".join(row))
-
+    for y in range(ASCII_HEIGHT):
+        line = []
+        for x in range(ASCII_WIDTH):
+            value = pixels[y * ASCII_WIDTH + x]
+            # Bright ink on dark, dark ink on light: preserve the photograph's tonal polarity.
+            level = (255 - value) if dark else value
+            line.append(ASCII_CHARS[round(level / 255 * (len(ASCII_CHARS) - 1))])
+        rows.append("".join(line))
     return rows
 
 
-def make_svg(stats, dark=False):
-    if dark:
-        background = "#0d1117"
-        panel = "#161b22"
-        foreground = "#f0f6fc"
-        muted = "#8b949e"
-        accent = "#58a6ff"
-        border = "#30363d"
-        portrait_background = "#010409"
+def make_svg(dark=False, mobile=False):
+    width, height = (600, 720) if mobile else (1200, 720)
+    palette = dict(bg="#07131d", panel="#0b1c29", ink="#e8f4f7", muted="#b6cbd4", cyan="#67e8f9", gold="#f2cd72", border="#294957") if dark else dict(bg="#f4f8fa", panel="#ffffff", ink="#102d3a", muted="#405d6a", cyan="#006779", gold="#795511", border="#b9ccd4")
+    p = palette
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-labelledby="title description">',
+           '<title id="title">Hephzibah Behulah — ASCII portrait</title>',
+           '<desc id="description">A head-and-shoulders character portrait made from the original profile photograph. Electronics, automation, software, data and security.</desc>',
+           f'<rect width="{width}" height="{height}" rx="24" fill="{p["bg"]}"/>',
+           f'<rect x="12" y="12" width="{width-24}" height="{height-24}" rx="20" fill="{p["panel"]}" stroke="{p["border"]}"/>']
+    def text(x, y, value, size=20, color="ink", weight=400, mono=False):
+        family = "ui-monospace,Consolas,monospace" if mono else "system-ui,Segoe UI,sans-serif"
+        svg.append(f'<text x="{x}" y="{y}" font-family="{family}" font-size="{size}" font-weight="{weight}" fill="{p[color]}">{escape(value)}</text>')
+    text(32, 63, "HB", 28, "gold", 800, True)
+    text(94, 58, "Hephzibah Behulah", 29 if mobile else 32, weight=750)
+    text(94, 88, "ELECTRONICS → SYSTEMS", 13 if mobile else 15, "cyan", mono=True)
+    svg.append(f'<path d="M32 111 H{width-32}" stroke="{p["border"]}"/>')
+    px, py = ((73.2, 146) if mobile else (57.2, 176))
+    frame_x, frame_y = ((42, 122) if mobile else (26, 152))
+    svg.append(f'<rect x="{frame_x}" y="{frame_y}" width="516" height="500" rx="14" fill="{p["bg"]}" stroke="{p["border"]}"/>')
+    for index, row in enumerate(image_to_ascii(dark)):
+        svg.append(f'<text x="{px}" y="{py+index*CELL_HEIGHT:.1f}" font-family="ui-monospace,Consolas,monospace" font-size="9" font-weight="600" fill="{p["cyan"] if dark else p["ink"]}" textLength="{ASCII_WIDTH*CELL_WIDTH:.1f}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">{escape(row)}</text>')
+    if mobile:
+        text(42, 660, "Observe. Build. Test. Document.", 22, "ink", 650)
+        text(42, 692, "Engineering · software · data · security", 17, "muted")
     else:
-        background = "#ffffff"
-        panel = "#f6f8fa"
-        foreground = "#24292f"
-        muted = "#57606a"
-        accent = "#0969da"
-        border = "#d0d7de"
-        portrait_background = "#ffffff"
-
-    portrait = image_to_ascii()
-
-    svg = []
-
-    svg.append(
-        f'<svg xmlns="http://www.w3.org/2000/svg" '
-        f'width="{CARD_WIDTH}" height="{CARD_HEIGHT}" '
-        f'viewBox="0 0 {CARD_WIDTH} {CARD_HEIGHT}">'
-    )
-
-    svg.append(
-        f'<rect width="{CARD_WIDTH}" height="{CARD_HEIGHT}" '
-        f'rx="28" fill="{background}"/>'
-    )
-
-    svg.append(
-        f'<rect x="16" y="16" width="{CARD_WIDTH - 32}" '
-        f'height="{CARD_HEIGHT - 32}" rx="24" '
-        f'fill="{panel}" stroke="{border}" stroke-width="2"/>'
-    )
-
-    svg.append(
-        f'<text x="48" y="54" '
-        f'font-family="monospace" font-size="14" '
-        f'fill="{muted}">'
-        f'HEPHZIBAHBEHULAH@GITHUB:~$ ./profile'
-        f'</text>'
-    )
-
-    svg.append(
-        f'<line x1="48" y1="76" '
-        f'x2="{CARD_WIDTH - 48}" y2="76" '
-        f'stroke="{border}" stroke-width="1"/>'
-    )
-
-    portrait_x = 42
-    portrait_y = 100
-    portrait_width = 570
-    portrait_height = 500
-
-    svg.append(
-        f'<rect x="{portrait_x}" y="{portrait_y}" '
-        f'width="{portrait_width}" height="{portrait_height}" '
-        f'rx="18" fill="{portrait_background}" '
-        f'stroke="{border}" stroke-width="1"/>'
-    )
-
-    start_x = portrait_x + 35
-    start_y = portrait_y + 30
-    character_height = 8.2
-
-    for row_index, row in enumerate(portrait):
-        y = start_y + row_index * character_height
-
-        svg.append(
-            f'<text x="{start_x}" y="{y:.1f}" '
-            f'font-family="monospace" '
-            f'font-size="9px" '
-            f'font-weight="700" '
-            f'fill="{foreground}" '
-            f'xml:space="preserve">'
-            f'{escape(row)}'
-            f'</text>'
-        )
-
-    information_x = 670
-
-    svg.append(
-        f'<text x="{information_x}" y="128" '
-        f'font-family="sans-serif" '
-        f'font-size="38" font-weight="700" '
-        f'fill="{foreground}">'
-        f'Hephzibah Behulah'
-        f'</text>'
-    )
-
-    svg.append(
-        f'<text x="{information_x}" y="163" '
-        f'font-family="monospace" '
-        f'font-size="16" '
-        f'fill="{accent}">'
-        f'Elektroniker → Automation → Technology'
-        f'</text>'
-    )
-
-    svg.append(
-        f'<text x="{information_x}" y="198" '
-        f'font-family="sans-serif" '
-        f'font-size="18" '
-        f'fill="{muted}">'
-        f'Cybersecurity &amp; Data Analytics'
-        f'</text>'
-    )
-
-    svg.append(
-        f'<text x="{information_x}" y="228" '
-        f'font-family="sans-serif" '
-        f'font-size="15" '
-        f'fill="{muted}">'
-        f'Hamburg, Germany'
-        f'</text>'
-    )
-
-    svg.append(
-        f'<line x1="{information_x}" y1="252" '
-        f'x2="{CARD_WIDTH - 48}" y2="252" '
-        f'stroke="{border}" stroke-width="1"/>'
-    )
-
-    stat_items = [
-        ("PUBLIC REPOSITORIES", stats["repos"]),
-        ("FOLLOWERS", stats["followers"]),
-        ("FOLLOWING", stats["following"]),
-        ("TOTAL STARS", stats["stars"]),
-        ("TOTAL FORKS", stats["forks"]),
-    ]
-
-    stat_y = 292
-
-    for label, value in stat_items:
-        svg.append(
-            f'<text x="{information_x}" y="{stat_y}" '
-            f'font-family="monospace" '
-            f'font-size="12" '
-            f'fill="{muted}">'
-            f'{escape(str(label))}'
-            f'</text>'
-        )
-
-        svg.append(
-            f'<text x="{information_x + 250}" y="{stat_y}" '
-            f'font-family="monospace" '
-            f'font-size="17" '
-            f'font-weight="700" '
-            f'fill="{foreground}">'
-            f'{escape(str(value))}'
-            f'</text>'
-        )
-
-        stat_y += 48
-
-    svg.append(
-        f'<text x="{information_x}" y="545" '
-        f'font-family="monospace" '
-        f'font-size="12" '
-        f'fill="{muted}">'
-        f'LANGUAGES'
-        f'</text>'
-    )
-
-    svg.append(
-        f'<text x="{information_x + 110}" y="545" '
-        f'font-family="monospace" '
-        f'font-size="12" '
-        f'fill="{accent}">'
-        f'{escape(stats["languages"])}'
-        f'</text>'
-    )
-
-    svg.append(
-        f'<text x="48" y="628" '
-        f'font-family="monospace" '
-        f'font-size="12" '
-        f'fill="{muted}">'
-        f'Building practical skills in Python, data, cybersecurity, '
-        f'software and automation.'
-        f'</text>'
-    )
-
-    svg.append("</svg>")
-
-    return "\n".join(svg)
+        text(600, 189, "FROM THE PHYSICAL LAYER UP", 15, "cyan", mono=True)
+        for y, line in [(252,"Electronics."),(308,"Automation."),(364,"Software & systems.")]:
+            text(600, y, line, 42, "ink", 750)
+        text(600, 418, "A practical path through electrical systems,", 20, "muted")
+        text(600, 450, "Python, data and cybersecurity learning.", 20, "muted")
+        svg.append(f'<path d="M600 480 H1148" stroke="{p["border"]}"/>')
+        text(600, 526, "OBSERVE → BUILD → TEST", 21, "gold", 650, True)
+        text(600, 567, "Projects, experiments and continuing learning.", 19, "muted")
+        text(600, 610, "Explore the public tools in the links below.", 19, "ink")
+        text(32, 688, "hephzibahbehulah.com", 13, "muted", mono=True)
+    svg.append('</svg>')
+    return "\n".join(svg) + "\n"
 
 
 def main():
-    stats = get_github_stats()
-
-    light_svg = make_svg(stats, dark=False)
-    dark_svg = make_svg(stats, dark=True)
-
-    LIGHT_SVG.write_text(
-        light_svg,
-        encoding="utf-8",
-    )
-
-    DARK_SVG.write_text(
-        dark_svg,
-        encoding="utf-8",
-    )
-
-    print("GitHub profile SVGs generated successfully.")
+    for mobile in (False, True):
+        for dark in (False, True):
+            name = ("dark" if dark else "light") + ("_mobile.svg" if mobile else "_mode.svg")
+            (ROOT / name).write_text(make_svg(dark, mobile), encoding="utf-8")
+    print("Generated four deterministic profile SVGs from the unchanged portrait.")
 
 
 if __name__ == "__main__":
